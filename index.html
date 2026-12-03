@@ -686,7 +686,9 @@
       .print-header-row {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
+        align-items: flex-end;
+        border-bottom: 2px solid #000;
+        padding-bottom: 8px;
         margin-bottom: 14px;
       }
 
@@ -694,37 +696,12 @@
         font-size: 20pt;
         font-weight: 800;
         letter-spacing: 0.08em;
-        border-bottom: 2px solid #000;
-        padding-bottom: 6px;
-        margin-bottom: 8px;
       }
 
       .print-company {
-        font-size: 10pt;
+        font-size: 10.5pt;
+        font-weight: 600;
         color: #333;
-      }
-
-      .approval-table {
-        width: auto;
-        border-collapse: collapse;
-        margin-left: auto;
-      }
-
-      .approval-table th,
-      .approval-table td {
-        border: 1px solid #000;
-        text-align: center;
-        padding: 3px 10px;
-        font-size: 8.5pt;
-      }
-
-      .approval-table th {
-        background: #f1f5f9 !important;
-        width: 56px;
-      }
-
-      .approval-table td {
-        height: 46px;
       }
 
       .print-meta-table {
@@ -787,13 +764,6 @@
         background: #e2e8f0 !important;
         font-weight: 800;
         font-size: 10pt;
-      }
-
-      .print-footer-sign {
-        margin-top: 24px;
-        text-align: center;
-        font-size: 10.5pt;
-        line-height: 1.8;
       }
 
       .print-receipts-page {
@@ -1227,7 +1197,6 @@
 
     // OCR 인식률 향상을 위한 고대비 그레이스케일 전처리 캔버스 생성
     function buildPreprocessedOcrCanvas(img) {
-      // 모바일 영수증 캡처의 작은 글씨(콤마, 날짜 구분자)가 선명하도록 적정 해상도로 스케일링
       const TARGET_MIN_WIDTH = 1200;
       const MAX_DIM = 2000;
       let w = img.width;
@@ -1251,7 +1220,6 @@
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
 
-      // 다크모드 캡처 감지 및 반전 + 대비 강화
       const imgData = ctx.getImageData(0, 0, w, h);
       const data = imgData.data;
 
@@ -1270,7 +1238,6 @@
         if (isDarkMode) {
           lum = 255 - lum;
         }
-        // 선형 대비 확장 (연한 회색 글자도 진하게 만듦)
         let enhanced = (lum - 128) * 1.45 + 135;
         enhanced = Math.max(0, Math.min(255, enhanced));
         data[i] = enhanced;
@@ -1290,7 +1257,6 @@
       reader.onload = function(e) {
         const img = new Image();
         img.onload = async function() {
-          // 1) 첨부 저장용 압축 이미지 생성
           const MAX_SIDE = 1100;
           let width = img.width;
           let height = img.height;
@@ -1312,7 +1278,6 @@
           currentReceiptDataUrl = saveCanvas.toDataURL('image/jpeg', 0.78);
           updateReceiptPreviewUI(currentReceiptDataUrl, file.name);
 
-          // 2) OCR 전처리 캔버스 생성 및 자동 인식 실행
           currentOcrCanvas = buildPreprocessedOcrCanvas(img);
           await runReceiptOCR(currentOcrCanvas);
         };
@@ -1398,11 +1363,8 @@
       const dateKeywordRegex = /(거래일시|거래일자|승인일시|승인일자|결제일시|결제일자|매출일자|매출일시|이용일시|이용일자|거래일|승인일|결제일|일시)/;
       const ignoreKeywordRegex = /(출력일시|발행일시|유효기간|만료일)/;
 
-      // 패턴 A: YYYY.MM.DD / YYYY-MM-DD / YYYY/MM/DD / YYYY년 MM월 DD일
       const fullDateRegex = /(20[2-3]\d)\s*[.\-\/년]\s*(0?[1-9]|1[0-2])\s*[.\-\/월]\s*(0?[1-9]|[12]\d|3[01])\s*일?/;
-      // 패턴 B: 2자리 연도 YY.MM.DD / YY-MM-DD / YY/MM/DD (유효기간 MM/YY 제외 위해 3파트 모두 필요)
       const shortYearDateRegex = /(?:^|[^\d])([2-3]\d)\s*[.\-\/]\s*(0?[1-9]|1[0-2])\s*[.\-\/]\s*(0?[1-9]|[12]\d|3[01])(?:[^\d]|$)/;
-      // 패턴 C: MM월 DD일 (연도 생략형 모바일 카드앱 내역)
       const monthDayKoreanRegex = /(0?[1-9]|1[0-2])\s*월\s*(0?[1-9]|[12]\d|3[01])\s*일/;
 
       const candidates = [];
@@ -1412,7 +1374,6 @@
         const hasKeyword = dateKeywordRegex.test(line);
         const baseScore = hasKeyword ? 100 : 10;
 
-        // 1) 4자리 연도 날짜 검색
         const mFull = line.match(fullDateRegex);
         if (mFull && isValidCalendarDate(mFull[1], mFull[2], mFull[3])) {
           candidates.push({
@@ -1422,7 +1383,6 @@
           return;
         }
 
-        // 2) 2자리 연도 날짜 검색 (예: 26.12.03 12:34)
         const mShort = line.match(shortYearDateRegex);
         if (mShort) {
           const fullYear = '20' + mShort[1];
@@ -1436,7 +1396,6 @@
           }
         }
 
-        // 3) '12월 03일' 형식 검색
         const mKor = line.match(monthDayKoreanRegex);
         if (mKor) {
           const refYear = (document.getElementById('claimDate').value || getTodayString()).slice(0, 4);
@@ -1450,7 +1409,6 @@
       });
 
       if (candidates.length === 0) {
-        // 전체 텍스트에서 4자리 연도 재시도
         const mGlobal = fullText.match(fullDateRegex);
         if (mGlobal && isValidCalendarDate(mGlobal[1], mGlobal[2], mGlobal[3])) {
           return `${mGlobal[1]}-${pad2(mGlobal[2])}-${pad2(mGlobal[3])}`;
@@ -1463,11 +1421,8 @@
     }
 
     function extractPaymentAmount(lines, fullText) {
-      // 제외할 비금액 키워드 라인
       const excludeLineRegex = /(승인번호|카드번호|사업자|가맹점번호|가맹점\s*ID|전화|TEL|FAX|주문번호|거래번호|잔여한도|이용한도|적립|포인트|할부개월|사업자등록)/i;
-      // 최우선 결제 총액 키워드
       const primaryAmountKeywordRegex = /(총\s*결제\s*금액|결제\s*금액|승인\s*금액|합\s*계\s*금액|총\s*승인\s*금액|실\s*결제\s*금액|청구\s*금액|이용\s*금액|받을\s*금액|합\s*계|총\s*액|카드\s*결제|신용\s*승인)/;
-      // 부가 항목 키워드 (총액보다 낮은 점수 부여)
       const subAmountKeywordRegex = /(공급가|공급가액|부가세|부과세|봉사료|면세|과세|할인)/;
 
       const candidates = [];
@@ -1475,8 +1430,6 @@
       lines.forEach((line, idx) => {
         if (excludeLineRegex.test(line)) return;
 
-        // OCR에서 자주 발생하는 숫자 사이 공백/오인식 보정:
-        // 예: "15, 000원" -> "15,000원", "15,000 윈" -> "15,000원"
         const normalizedLine = line
           .replace(/(\d)\s*,\s*(\d{3})/g, '$1,$2')
           .replace(/(\d)\s*\.\s*(\d{3})(?!\d)/g, '$1,$2')
@@ -1485,7 +1438,6 @@
         const isPrimary = primaryAmountKeywordRegex.test(normalizedLine);
         const isSub = subAmountKeywordRegex.test(normalizedLine);
 
-        // 1) '원' 또는 '₩' 기호가 붙은 금액 추출 (예: 24,500원, -24,500원, ₩24,500, 8500원)
         const currencyMatches = [...normalizedLine.matchAll(/(?:₩|\\|-)?\s*(\d{1,3}(?:,\d{3})+|\d{3,7})\s*원/g)];
         currencyMatches.forEach(m => {
           const val = parseInt(m[1].replace(/,/g, ''), 10);
@@ -1493,13 +1445,11 @@
             let score = 50;
             if (isPrimary) score += 120;
             if (isSub) score -= 45;
-            // 총액은 부가세/공급가보다 크므로 금액 크기에 소폭 가중치 부여
             score += Math.log10(val) * 3;
             candidates.push({ amount: val, score });
           }
         });
 
-        // 2) '원' 글자가 잘렸지만 콤마가 있는 금액 (예: "결제금액 24,500" 또는 "합 계 35,000")
         const commaMatches = [...normalizedLine.matchAll(/(?:^|[^\d-])(\d{1,3}(?:,\d{3})+)(?:[^\d,]|$)/g)];
         commaMatches.forEach(m => {
           const val = parseInt(m[1].replace(/,/g, ''), 10);
@@ -1512,12 +1462,10 @@
           }
         });
 
-        // 3) '결제금액 / 합계 / 승인금액' 키워드가 있는 줄에 콤마 없는 숫자만 있는 경우 (예: "승인금액 9500")
         if (isPrimary && currencyMatches.length === 0 && commaMatches.length === 0) {
           const plainMatches = [...normalizedLine.matchAll(/(?:^|[^\d])(\d{3,7})(?:[^\d]|$)/g)];
           plainMatches.forEach(m => {
             const val = parseInt(m[1], 10);
-            // 연도(2020~2035) 숫자 오인식 방지
             if (val >= 100 && val <= 50000000 && !(val >= 2020 && val <= 2035)) {
               candidates.push({ amount: val, score: 95 + Math.log10(val) * 2 });
             }
@@ -1971,26 +1919,8 @@
       const printSheet = document.getElementById('printSheet');
       printSheet.innerHTML = `
         <div class="print-header-row">
-          <div>
-            <div class="print-title">${escapeHTML(docTitle)}</div>
-            <div class="print-company">${escapeHTML(companyName)}</div>
-          </div>
-          <table class="approval-table">
-            <thead>
-              <tr>
-                <th>담 당</th>
-                <th>팀 장</th>
-                <th>대표이사</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="print-title">${escapeHTML(docTitle)}</div>
+          <div class="print-company">${escapeHTML(companyName)}</div>
         </div>
 
         <table class="print-meta-table">
@@ -2041,11 +1971,6 @@
             </tr>
           </tbody>
         </table>
-
-        <div class="print-footer-sign">
-          위와 같이 업무 수행을 위해 개인카드로 선결제한 경비를 청구합니다.<br/>
-          <strong>${escapeHTML(claimDate)} &nbsp;&nbsp;&nbsp; 청구인 : ${escapeHTML(claimantName)} (인)</strong>
-        </div>
 
         ${receiptsPageHTML}
       `;
