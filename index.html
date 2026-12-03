@@ -4,12 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>개인카드 경비 지출 청구서</title>
+  <!-- Tesseract.js v5 CDN (브라우저 내 무료 한국어/영어 OCR) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --primary: #1e3a8a;
       --primary-light: #eff6ff;
       --primary-hover: #1d4ed8;
       --accent: #0f766e;
+      --accent-light: #f0fdfa;
       --danger: #dc2626;
       --danger-light: #fef2f2;
       --bg: #f1f5f9;
@@ -252,12 +255,6 @@
       gap: 14px;
     }
 
-    .form-grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
-    }
-
     .form-group {
       display: flex;
       flex-direction: column;
@@ -272,6 +269,24 @@
       font-size: 0.82rem;
       font-weight: 600;
       color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .auto-badge {
+      display: none;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-light);
+      border: 1px solid #99f6e4;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .auto-badge.visible {
+      display: inline-block;
     }
 
     input[type="text"],
@@ -286,7 +301,7 @@
       font-family: inherit;
       color: var(--text);
       background: #fff;
-      transition: border-color 0.15s, box-shadow 0.15s;
+      transition: border-color 0.2s, box-shadow 0.2s, background-color 0.3s;
     }
 
     input:focus,
@@ -296,12 +311,30 @@
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
     }
 
-    /* 영수증 업로드 영역 */
+    input.auto-filled {
+      border-color: #0d9488;
+      background-color: #f0fdfa;
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+    }
+
+    /* 영수증 업로드 및 OCR 상태 영역 */
     .receipt-upload-box {
       border: 2px dashed #94a3b8;
       border-radius: 10px;
       padding: 14px;
       background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.2s, background-color 0.2s;
+    }
+
+    .receipt-upload-box.scanning {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .receipt-upload-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -313,20 +346,84 @@
       display: flex;
       align-items: center;
       gap: 12px;
+      flex: 1;
+      min-width: 220px;
     }
 
     .receipt-preview-thumb {
-      width: 56px;
-      height: 56px;
+      width: 60px;
+      height: 60px;
       border-radius: 8px;
       object-fit: cover;
       border: 1px solid var(--border);
       background: #fff;
       display: none;
+      flex-shrink: 0;
     }
 
     .receipt-preview-thumb.visible {
       display: block;
+    }
+
+    .ocr-progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      background: #fff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .ocr-progress-wrap.visible {
+      display: flex;
+    }
+
+    .ocr-progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .ocr-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: #dbeafe;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .ocr-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2563eb, #0d9488);
+      transition: width 0.2s ease;
+    }
+
+    .ocr-result-banner {
+      display: none;
+      font-size: 0.84rem;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .ocr-result-banner.success {
+      display: block;
+      background: #f0fdfa;
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+    }
+
+    .ocr-result-banner.warn {
+      display: block;
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
     }
 
     .file-input-hidden {
@@ -544,8 +641,7 @@
 
     @media (max-width: 720px) {
       .summary-grid,
-      .form-grid,
-      .form-grid-2 {
+      .form-grid {
         grid-template-columns: 1fr;
       }
 
@@ -608,7 +704,6 @@
         color: #333;
       }
 
-      /* 결재란 */
       .approval-table {
         width: auto;
         border-collapse: collapse;
@@ -632,7 +727,6 @@
         height: 46px;
       }
 
-      /* 기본 정보 표 */
       .print-meta-table {
         width: 100%;
         border-collapse: collapse;
@@ -665,7 +759,6 @@
         font-size: 11pt;
       }
 
-      /* 지출 내역 테이블 */
       .print-items-table {
         width: 100%;
         border-collapse: collapse;
@@ -703,7 +796,6 @@
         line-height: 1.8;
       }
 
-      /* 첨부 영수증 페이지 */
       .print-receipts-page {
         page-break-before: always;
         break-before: page;
@@ -755,7 +847,7 @@
       <div>
         <h1>
           개인카드 지출 청구서
-          <span class="topbar-badge">GitHub Pages 정적 웹앱</span>
+          <span class="topbar-badge">영수증 자동인식 지원</span>
         </h1>
       </div>
       <div class="topbar-actions">
@@ -786,7 +878,7 @@
       <div class="summary-box">
         <div class="summary-label">영수증 증빙 첨부 현황</div>
         <div class="summary-value" id="receiptCountDisplay">0 / 0건</div>
-        <div class="summary-sub">인쇄 시 영수증 증빙 페이지 자동 생성</div>
+        <div class="summary-sub">모바일 영수증 올리면 이용일·금액 자동 입력</div>
       </div>
     </section>
 
@@ -837,12 +929,60 @@
       <form id="expenseForm" onsubmit="handleSaveExpense(event)">
         <input type="hidden" id="editId" value="" />
         <div class="form-grid">
+          <!-- 영수증 업로드를 맨 위에 배치해 사진 선택 즉시 날짜/금액 자동 채움 -->
+          <div class="form-group full">
+            <label>① 모바일 카드영수증 첨부 (올리면 이용일 · 결제금액 자동 인식)</label>
+            <div class="receipt-upload-box" id="receiptUploadBox">
+              <div class="receipt-upload-top">
+                <div class="receipt-upload-info">
+                  <img id="receiptPreview" class="receipt-preview-thumb" alt="영수증 미리보기" />
+                  <div>
+                    <div id="receiptStatusText" style="font-size:0.88rem; font-weight:600; color:#334155;">첨부된 영수증 없음</div>
+                    <div style="font-size:0.76rem; color:var(--text-muted);">카드앱 매출전표 캡처나 영수증 사진을 올리면 이용일과 결제 금액을 자동으로 추출합니다.</div>
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <label class="btn btn-primary" style="cursor:pointer;">
+                    영수증 선택 / 촬영
+                    <input type="file" id="receiptFileInput" accept="image/*" class="file-input-hidden" onchange="handleReceiptUpload(event)" />
+                  </label>
+                  <button type="button" class="btn btn-outline" id="reScanBtn" style="display:none; padding:7px 11px; font-size:0.8rem;" onclick="reRunOCR()">다시 인식</button>
+                  <button type="button" class="btn btn-danger-ghost" id="removeReceiptBtn" style="display:none;" onclick="clearCurrentReceipt()">사진 제거</button>
+                </div>
+              </div>
+
+              <!-- OCR 진행률 표시 바 -->
+              <div class="ocr-progress-wrap" id="ocrProgressWrap">
+                <div class="ocr-progress-header">
+                  <span id="ocrStatusLabel">영수증에서 이용일 · 결제금액 인식 중...</span>
+                  <span id="ocrPercentLabel">0%</span>
+                </div>
+                <div class="ocr-bar-bg">
+                  <div class="ocr-bar-fill" id="ocrBarFill"></div>
+                </div>
+              </div>
+
+              <!-- OCR 인식 결과 안내 -->
+              <div class="ocr-result-banner" id="ocrResultBanner"></div>
+            </div>
+          </div>
+
           <div class="form-group">
-            <label for="expDate">사용일자 *</label>
-            <input type="date" id="expDate" required />
+            <label for="expDate">
+              ② 이용일 (사용일자) *
+              <span class="auto-badge" id="dateAutoBadge">자동인식</span>
+            </label>
+            <input type="date" id="expDate" required oninput="clearFieldAutoStyle('expDate', 'dateAutoBadge')" />
           </div>
           <div class="form-group">
-            <label for="expCategory">항목 구분 *</label>
+            <label for="expAmount">
+              ③ 결제 금액 (원) *
+              <span class="auto-badge" id="amountAutoBadge">자동인식</span>
+            </label>
+            <input type="number" id="expAmount" placeholder="예: 15000" min="1" step="1" required oninput="clearFieldAutoStyle('expAmount', 'amountAutoBadge')" />
+          </div>
+          <div class="form-group">
+            <label for="expCategory">④ 항목 구분 *</label>
             <select id="expCategory">
               <option value="식대">식대 (중식/석식/다과)</option>
               <option value="유류/통행료">유류비 / 하이패스 통행료</option>
@@ -852,32 +992,9 @@
               <option value="기타">기타 업무경비</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="expAmount">결제 금액 (원) *</label>
-            <input type="number" id="expAmount" placeholder="예: 15000" min="1" step="1" required />
-          </div>
           <div class="form-group full">
-            <label for="expDesc">사용처 및 상세 적요 *</label>
+            <label for="expDesc">⑤ 사용처 및 상세 적요 *</label>
             <input type="text" id="expDesc" placeholder="예: OO식당 (현장 점검팀 중식 2인), OO주유소 경유 주유 등" required />
-          </div>
-          <div class="form-group full">
-            <label>영수증 사진 첨부 (카메라 촬영 또는 갤러리 선택)</label>
-            <div class="receipt-upload-box">
-              <div class="receipt-upload-info">
-                <img id="receiptPreview" class="receipt-preview-thumb" alt="영수증 미리보기" />
-                <div>
-                  <div id="receiptStatusText" style="font-size:0.88rem; font-weight:600; color:#334155;">첨부된 영수증 없음</div>
-                  <div style="font-size:0.76rem; color:var(--text-muted);">모바일 영수증/종이 영수증 사진을 올리면 자동으로 용량 최적화 후 저장됩니다.</div>
-                </div>
-              </div>
-              <div style="display:flex; gap:8px;">
-                <label class="btn btn-outline" style="cursor:pointer;">
-                  사진 선택 / 촬영
-                  <input type="file" id="receiptFileInput" accept="image/*" class="file-input-hidden" onchange="handleReceiptUpload(event)" />
-                </label>
-                <button type="button" class="btn btn-danger-ghost" id="removeReceiptBtn" style="display:none;" onclick="clearCurrentReceipt()">사진 제거</button>
-              </div>
-            </div>
           </div>
         </div>
         <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:8px;">
@@ -937,6 +1054,9 @@
 
     let expenses = [];
     let currentReceiptDataUrl = '';
+    let currentOcrCanvas = null;
+    let ocrWorker = null;
+    let ocrWorkerInitPromise = null;
 
     // 초기 실행
     document.addEventListener('DOMContentLoaded', () => {
@@ -965,7 +1085,7 @@
       return Number(num || 0).toLocaleString('ko-KR');
     }
 
-    // 숫자를 한글 금액으로 변환 (예: 154000 -> 일십오만사천)
+    // 숫자를 한글 금액으로 변환
     function numberToKorean(number) {
       number = Math.floor(Number(number) || 0);
       if (number === 0) return '영';
@@ -1058,7 +1178,110 @@
       }
     }
 
-    // 영수증 이미지 업로드 및 자동 압축
+    // =========================================================
+    // 모바일 카드영수증 이미지 전처리 + OCR 자동 인식 엔진
+    // =========================================================
+    async function getOcrWorker() {
+      if (ocrWorker) return ocrWorker;
+      if (ocrWorkerInitPromise) return ocrWorkerInitPromise;
+
+      ocrWorkerInitPromise = (async () => {
+        if (typeof Tesseract === 'undefined') {
+          throw new Error('OCR 엔진을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+        }
+        const worker = await Tesseract.createWorker('kor+eng', 1, {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.min(99, Math.max(15, Math.round((m.progress || 0) * 100)));
+              updateOcrProgress('영수증 텍스트 판독 중...', pct);
+            } else if (m.status === 'loading language traineddata') {
+              const pct = Math.min(35, Math.round((m.progress || 0) * 35));
+              updateOcrProgress('한국어 인식 데이터 준비 중 (최초 1회)...', pct);
+            }
+          }
+        });
+        ocrWorker = worker;
+        return worker;
+      })();
+
+      try {
+        return await ocrWorkerInitPromise;
+      } catch (err) {
+        ocrWorkerInitPromise = null;
+        throw err;
+      }
+    }
+
+    function updateOcrProgress(label, percent) {
+      const wrap = document.getElementById('ocrProgressWrap');
+      wrap.classList.add('visible');
+      document.getElementById('ocrStatusLabel').textContent = label;
+      document.getElementById('ocrPercentLabel').textContent = percent + '%';
+      document.getElementById('ocrBarFill').style.width = percent + '%';
+    }
+
+    function hideOcrProgress() {
+      document.getElementById('ocrProgressWrap').classList.remove('visible');
+      document.getElementById('receiptUploadBox').classList.remove('scanning');
+    }
+
+    // OCR 인식률 향상을 위한 고대비 그레이스케일 전처리 캔버스 생성
+    function buildPreprocessedOcrCanvas(img) {
+      // 모바일 영수증 캡처의 작은 글씨(콤마, 날짜 구분자)가 선명하도록 적정 해상도로 스케일링
+      const TARGET_MIN_WIDTH = 1200;
+      const MAX_DIM = 2000;
+      let w = img.width;
+      let h = img.height;
+
+      if (w < TARGET_MIN_WIDTH) {
+        const scale = Math.min(TARGET_MIN_WIDTH / w, MAX_DIM / Math.max(w, h));
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      } else if (Math.max(w, h) > MAX_DIM) {
+        const scale = MAX_DIM / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // 다크모드 캡처 감지 및 반전 + 대비 강화
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      let luminanceSum = 0;
+      const sampleStep = 16;
+      let sampleCount = 0;
+      for (let i = 0; i < data.length; i += 4 * sampleStep) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        luminanceSum += lum;
+        sampleCount++;
+      }
+      const isDarkMode = sampleCount > 0 && (luminanceSum / sampleCount) < 110;
+
+      for (let i = 0; i < data.length; i += 4) {
+        let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        if (isDarkMode) {
+          lum = 255 - lum;
+        }
+        // 선형 대비 확장 (연한 회색 글자도 진하게 만듦)
+        let enhanced = (lum - 128) * 1.45 + 135;
+        enhanced = Math.max(0, Math.min(255, enhanced));
+        data[i] = enhanced;
+        data[i + 1] = enhanced;
+        data[i + 2] = enhanced;
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
     function handleReceiptUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -1066,7 +1289,8 @@
       const reader = new FileReader();
       reader.onload = function(e) {
         const img = new Image();
-        img.onload = function() {
+        img.onload = async function() {
+          // 1) 첨부 저장용 압축 이미지 생성
           const MAX_SIDE = 1100;
           let width = img.width;
           let height = img.height;
@@ -1079,24 +1303,282 @@
             height = MAX_SIDE;
           }
 
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
+          const saveCanvas = document.createElement('canvas');
+          saveCanvas.width = width;
+          saveCanvas.height = height;
+          const saveCtx = saveCanvas.getContext('2d');
+          saveCtx.drawImage(img, 0, 0, width, height);
 
-          currentReceiptDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+          currentReceiptDataUrl = saveCanvas.toDataURL('image/jpeg', 0.78);
           updateReceiptPreviewUI(currentReceiptDataUrl, file.name);
+
+          // 2) OCR 전처리 캔버스 생성 및 자동 인식 실행
+          currentOcrCanvas = buildPreprocessedOcrCanvas(img);
+          await runReceiptOCR(currentOcrCanvas);
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
 
+    async function reRunOCR() {
+      if (!currentOcrCanvas && currentReceiptDataUrl) {
+        const img = new Image();
+        img.onload = async () => {
+          currentOcrCanvas = buildPreprocessedOcrCanvas(img);
+          await runReceiptOCR(currentOcrCanvas);
+        };
+        img.src = currentReceiptDataUrl;
+        return;
+      }
+      if (currentOcrCanvas) {
+        await runReceiptOCR(currentOcrCanvas);
+      }
+    }
+
+    async function runReceiptOCR(canvas) {
+      const uploadBox = document.getElementById('receiptUploadBox');
+      const resultBanner = document.getElementById('ocrResultBanner');
+
+      uploadBox.classList.add('scanning');
+      resultBanner.className = 'ocr-result-banner';
+      resultBanner.textContent = '';
+      updateOcrProgress('영수증에서 이용일 · 결제금액 인식 시작...', 10);
+
+      try {
+        const worker = await getOcrWorker();
+        const ret = await worker.recognize(canvas);
+        updateOcrProgress('날짜 및 결제 금액 추출 중...', 100);
+
+        const rawText = (ret && ret.data && ret.data.text) ? ret.data.text : '';
+        const parsed = extractReceiptInfo(rawText);
+
+        hideOcrProgress();
+        applyParsedReceiptToForm(parsed);
+      } catch (err) {
+        console.error('OCR 오류:', err);
+        hideOcrProgress();
+        resultBanner.className = 'ocr-result-banner warn';
+        resultBanner.textContent = '⚠️ 영수증 자동 판독 중 오류가 발생했습니다. 이용일과 결제 금액을 직접 입력해 주세요.';
+      }
+    }
+
+    // 한국 모바일 카드영수증 전용 이용일 / 결제금액 추출 파서
+    function extractReceiptInfo(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const extractedDate = extractTransactionDate(lines, rawText);
+      const extractedAmount = extractPaymentAmount(lines, rawText);
+
+      return {
+        date: extractedDate,
+        amount: extractedAmount
+      };
+    }
+
+    function isValidCalendarDate(y, m, d) {
+      const year = parseInt(y, 10);
+      const month = parseInt(m, 10);
+      const day = parseInt(d, 10);
+      if (year < 2020 || year > 2035) return false;
+      if (month < 1 || month > 12) return false;
+      if (day < 1 || day > 31) return false;
+      const dt = new Date(year, month - 1, day);
+      return dt.getFullYear() === year && (dt.getMonth() + 1) === month && dt.getDate() === day;
+    }
+
+    function pad2(n) {
+      return String(parseInt(n, 10)).padStart(2, '0');
+    }
+
+    function extractTransactionDate(lines, fullText) {
+      const dateKeywordRegex = /(거래일시|거래일자|승인일시|승인일자|결제일시|결제일자|매출일자|매출일시|이용일시|이용일자|거래일|승인일|결제일|일시)/;
+      const ignoreKeywordRegex = /(출력일시|발행일시|유효기간|만료일)/;
+
+      // 패턴 A: YYYY.MM.DD / YYYY-MM-DD / YYYY/MM/DD / YYYY년 MM월 DD일
+      const fullDateRegex = /(20[2-3]\d)\s*[.\-\/년]\s*(0?[1-9]|1[0-2])\s*[.\-\/월]\s*(0?[1-9]|[12]\d|3[01])\s*일?/;
+      // 패턴 B: 2자리 연도 YY.MM.DD / YY-MM-DD / YY/MM/DD (유효기간 MM/YY 제외 위해 3파트 모두 필요)
+      const shortYearDateRegex = /(?:^|[^\d])([2-3]\d)\s*[.\-\/]\s*(0?[1-9]|1[0-2])\s*[.\-\/]\s*(0?[1-9]|[12]\d|3[01])(?:[^\d]|$)/;
+      // 패턴 C: MM월 DD일 (연도 생략형 모바일 카드앱 내역)
+      const monthDayKoreanRegex = /(0?[1-9]|1[0-2])\s*월\s*(0?[1-9]|[12]\d|3[01])\s*일/;
+
+      const candidates = [];
+
+      lines.forEach((line, idx) => {
+        if (ignoreKeywordRegex.test(line)) return;
+        const hasKeyword = dateKeywordRegex.test(line);
+        const baseScore = hasKeyword ? 100 : 10;
+
+        // 1) 4자리 연도 날짜 검색
+        const mFull = line.match(fullDateRegex);
+        if (mFull && isValidCalendarDate(mFull[1], mFull[2], mFull[3])) {
+          candidates.push({
+            date: `${mFull[1]}-${pad2(mFull[2])}-${pad2(mFull[3])}`,
+            score: baseScore + 30 - idx * 0.1
+          });
+          return;
+        }
+
+        // 2) 2자리 연도 날짜 검색 (예: 26.12.03 12:34)
+        const mShort = line.match(shortYearDateRegex);
+        if (mShort) {
+          const fullYear = '20' + mShort[1];
+          if (isValidCalendarDate(fullYear, mShort[2], mShort[3])) {
+            const hasTime = /\d{1,2}\s*:\s*\d{2}/.test(line);
+            candidates.push({
+              date: `${fullYear}-${pad2(mShort[2])}-${pad2(mShort[3])}`,
+              score: baseScore + (hasTime ? 25 : 15) - idx * 0.1
+            });
+            return;
+          }
+        }
+
+        // 3) '12월 03일' 형식 검색
+        const mKor = line.match(monthDayKoreanRegex);
+        if (mKor) {
+          const refYear = (document.getElementById('claimDate').value || getTodayString()).slice(0, 4);
+          if (isValidCalendarDate(refYear, mKor[1], mKor[2])) {
+            candidates.push({
+              date: `${refYear}-${pad2(mKor[1])}-${pad2(mKor[2])}`,
+              score: baseScore + 5 - idx * 0.1
+            });
+          }
+        }
+      });
+
+      if (candidates.length === 0) {
+        // 전체 텍스트에서 4자리 연도 재시도
+        const mGlobal = fullText.match(fullDateRegex);
+        if (mGlobal && isValidCalendarDate(mGlobal[1], mGlobal[2], mGlobal[3])) {
+          return `${mGlobal[1]}-${pad2(mGlobal[2])}-${pad2(mGlobal[3])}`;
+        }
+        return null;
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      return candidates[0].date;
+    }
+
+    function extractPaymentAmount(lines, fullText) {
+      // 제외할 비금액 키워드 라인
+      const excludeLineRegex = /(승인번호|카드번호|사업자|가맹점번호|가맹점\s*ID|전화|TEL|FAX|주문번호|거래번호|잔여한도|이용한도|적립|포인트|할부개월|사업자등록)/i;
+      // 최우선 결제 총액 키워드
+      const primaryAmountKeywordRegex = /(총\s*결제\s*금액|결제\s*금액|승인\s*금액|합\s*계\s*금액|총\s*승인\s*금액|실\s*결제\s*금액|청구\s*금액|이용\s*금액|받을\s*금액|합\s*계|총\s*액|카드\s*결제|신용\s*승인)/;
+      // 부가 항목 키워드 (총액보다 낮은 점수 부여)
+      const subAmountKeywordRegex = /(공급가|공급가액|부가세|부과세|봉사료|면세|과세|할인)/;
+
+      const candidates = [];
+
+      lines.forEach((line, idx) => {
+        if (excludeLineRegex.test(line)) return;
+
+        // OCR에서 자주 발생하는 숫자 사이 공백/오인식 보정:
+        // 예: "15, 000원" -> "15,000원", "15,000 윈" -> "15,000원"
+        const normalizedLine = line
+          .replace(/(\d)\s*,\s*(\d{3})/g, '$1,$2')
+          .replace(/(\d)\s*\.\s*(\d{3})(?!\d)/g, '$1,$2')
+          .replace(/[윈먼뤤]/g, '원');
+
+        const isPrimary = primaryAmountKeywordRegex.test(normalizedLine);
+        const isSub = subAmountKeywordRegex.test(normalizedLine);
+
+        // 1) '원' 또는 '₩' 기호가 붙은 금액 추출 (예: 24,500원, -24,500원, ₩24,500, 8500원)
+        const currencyMatches = [...normalizedLine.matchAll(/(?:₩|\\|-)?\s*(\d{1,3}(?:,\d{3})+|\d{3,7})\s*원/g)];
+        currencyMatches.forEach(m => {
+          const val = parseInt(m[1].replace(/,/g, ''), 10);
+          if (val >= 100 && val <= 50000000) {
+            let score = 50;
+            if (isPrimary) score += 120;
+            if (isSub) score -= 45;
+            // 총액은 부가세/공급가보다 크므로 금액 크기에 소폭 가중치 부여
+            score += Math.log10(val) * 3;
+            candidates.push({ amount: val, score });
+          }
+        });
+
+        // 2) '원' 글자가 잘렸지만 콤마가 있는 금액 (예: "결제금액 24,500" 또는 "합 계 35,000")
+        const commaMatches = [...normalizedLine.matchAll(/(?:^|[^\d-])(\d{1,3}(?:,\d{3})+)(?:[^\d,]|$)/g)];
+        commaMatches.forEach(m => {
+          const val = parseInt(m[1].replace(/,/g, ''), 10);
+          if (val >= 100 && val <= 50000000) {
+            let score = 30;
+            if (isPrimary) score += 110;
+            if (isSub) score -= 45;
+            score += Math.log10(val) * 3;
+            candidates.push({ amount: val, score });
+          }
+        });
+
+        // 3) '결제금액 / 합계 / 승인금액' 키워드가 있는 줄에 콤마 없는 숫자만 있는 경우 (예: "승인금액 9500")
+        if (isPrimary && currencyMatches.length === 0 && commaMatches.length === 0) {
+          const plainMatches = [...normalizedLine.matchAll(/(?:^|[^\d])(\d{3,7})(?:[^\d]|$)/g)];
+          plainMatches.forEach(m => {
+            const val = parseInt(m[1], 10);
+            // 연도(2020~2035) 숫자 오인식 방지
+            if (val >= 100 && val <= 50000000 && !(val >= 2020 && val <= 2035)) {
+              candidates.push({ amount: val, score: 95 + Math.log10(val) * 2 });
+            }
+          });
+        }
+      });
+
+      if (candidates.length === 0) return null;
+
+      candidates.sort((a, b) => b.score - a.score);
+      return candidates[0].amount;
+    }
+
+    function applyParsedReceiptToForm(parsed) {
+      const resultBanner = document.getElementById('ocrResultBanner');
+      const dateInput = document.getElementById('expDate');
+      const amountInput = document.getElementById('expAmount');
+      const dateBadge = document.getElementById('dateAutoBadge');
+      const amountBadge = document.getElementById('amountAutoBadge');
+
+      const foundParts = [];
+
+      if (parsed.date) {
+        dateInput.value = parsed.date;
+        dateInput.classList.add('auto-filled');
+        dateBadge.classList.add('visible');
+        foundParts.push(`이용일 ${parsed.date}`);
+      }
+
+      if (parsed.amount) {
+        amountInput.value = parsed.amount;
+        amountInput.classList.add('auto-filled');
+        amountBadge.classList.add('visible');
+        foundParts.push(`결제금액 ${formatCurrency(parsed.amount)}`);
+      }
+
+      if (parsed.date && parsed.amount) {
+        resultBanner.className = 'ocr-result-banner success';
+        resultBanner.textContent = `✅ 영수증 자동 인식 완료: ${foundParts.join(' / ')} — 내용을 확인하고 사용처를 입력해 주세요.`;
+      } else if (foundParts.length > 0) {
+        const missing = !parsed.date ? '이용일' : '결제 금액';
+        resultBanner.className = 'ocr-result-banner warn';
+        resultBanner.textContent = `⚠️ 일부 항목만 인식되었습니다 (${foundParts.join(', ')}). 인식되지 않은 '${missing}'은 직접 입력해 주세요.`;
+      } else {
+        resultBanner.className = 'ocr-result-banner warn';
+        resultBanner.textContent = '⚠️ 이미지에서 이용일과 결제 금액을 찾지 못했습니다. 영수증을 보시고 직접 입력해 주세요.';
+      }
+    }
+
+    function clearFieldAutoStyle(inputId, badgeId) {
+      const inputEl = document.getElementById(inputId);
+      const badgeEl = document.getElementById(badgeId);
+      if (inputEl) inputEl.classList.remove('auto-filled');
+      if (badgeEl) badgeEl.classList.remove('visible');
+    }
+
     function updateReceiptPreviewUI(dataUrl, labelText = '영수증 이미지 첨부됨') {
       const preview = document.getElementById('receiptPreview');
       const statusText = document.getElementById('receiptStatusText');
       const removeBtn = document.getElementById('removeReceiptBtn');
+      const reScanBtn = document.getElementById('reScanBtn');
 
       if (dataUrl) {
         preview.src = dataUrl;
@@ -1104,18 +1586,27 @@
         statusText.textContent = labelText;
         statusText.style.color = '#0f766e';
         removeBtn.style.display = 'inline-flex';
+        reScanBtn.style.display = 'inline-flex';
       } else {
         preview.src = '';
         preview.classList.remove('visible');
         statusText.textContent = '첨부된 영수증 없음';
         statusText.style.color = '#334155';
         removeBtn.style.display = 'none';
+        reScanBtn.style.display = 'none';
       }
     }
 
     function clearCurrentReceipt() {
       currentReceiptDataUrl = '';
+      currentOcrCanvas = null;
       document.getElementById('receiptFileInput').value = '';
+      hideOcrProgress();
+      const resultBanner = document.getElementById('ocrResultBanner');
+      resultBanner.className = 'ocr-result-banner';
+      resultBanner.textContent = '';
+      clearFieldAutoStyle('expDate', 'dateAutoBadge');
+      clearFieldAutoStyle('expAmount', 'amountAutoBadge');
       updateReceiptPreviewUI('');
     }
 
@@ -1129,7 +1620,7 @@
       const desc = document.getElementById('expDesc').value.trim();
 
       if (!date || !desc || isNaN(amount) || amount <= 0) {
-        alert('사용일자, 사용처/적요, 올바른 결제 금액을 입력해 주세요.');
+        alert('이용일, 사용처/적요, 올바른 결제 금액을 입력해 주세요.');
         return;
       }
 
@@ -1177,7 +1668,11 @@
       document.getElementById('expAmount').value = item.amount;
       document.getElementById('expDesc').value = item.desc;
 
+      clearFieldAutoStyle('expDate', 'dateAutoBadge');
+      clearFieldAutoStyle('expAmount', 'amountAutoBadge');
+
       currentReceiptDataUrl = item.receipt || '';
+      currentOcrCanvas = null;
       updateReceiptPreviewUI(currentReceiptDataUrl, currentReceiptDataUrl ? '기존 영수증 첨부됨' : '');
 
       document.getElementById('formCardTitle').textContent = '2. 지출 내역 수정 중';
@@ -1229,15 +1724,13 @@
       const sortOrder = document.getElementById('sortOrderSelect').value;
       const viewMode = document.getElementById('viewModeSelect').value;
       const sorted = getSortedExpenses(sortOrder);
-      const ascSorted = getSortedExpenses('asc'); // 증빙 번호는 항상 오래된순 기준 고정
+      const ascSorted = getSortedExpenses('asc');
 
-      // 증빙 번호 매핑
       const seqMap = {};
       ascSorted.forEach((item, index) => {
         seqMap[item.id] = index + 1;
       });
 
-      // 요약 통계 계산
       const totalAmount = expenses.reduce((sum, item) => sum + item.amount, 0);
       const receiptCount = expenses.filter(item => Boolean(item.receipt)).length;
       const uniqueDates = [...new Set(ascSorted.map(item => item.date))];
@@ -1256,17 +1749,15 @@
 
       document.getElementById('receiptCountDisplay').textContent = `${receiptCount} / ${expenses.length}건`;
 
-      // 목록 렌더링
       const listContainer = document.getElementById('expenseListContainer');
       if (sorted.length === 0) {
         listContainer.innerHTML = `
           <div class="empty-state">
             <strong>아직 등록된 지출 내역이 없습니다.</strong>
-            <p>위 입력란에서 사용일자, 금액, 사용처와 영수증 사진을 추가해 주세요.</p>
+            <p>위 입력란에서 모바일 카드영수증을 올리면 이용일과 결제금액이 자동으로 채워집니다.</p>
           </div>
         `;
       } else if (viewMode === 'grouped') {
-        // 날짜별 그룹화
         const groups = {};
         sorted.forEach(item => {
           if (!groups[item.date]) groups[item.date] = [];
@@ -1307,14 +1798,13 @@
         });
         listContainer.innerHTML = html;
       } else {
-        // 전체 표 보기
         listContainer.innerHTML = `
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th style="width:52px;" class="text-center">순번</th>
-                  <th style="width:115px;">사용일자</th>
+                  <th style="width:115px;">이용일</th>
                   <th style="width:110px;">구분</th>
                   <th>사용처 및 적요</th>
                   <th style="width:120px;" class="text-right">금액</th>
@@ -1330,7 +1820,6 @@
         `;
       }
 
-      // 영수증 갤러리 렌더링
       renderReceiptGallery(ascSorted, seqMap);
     }
 
@@ -1424,7 +1913,6 @@
       const claimDate = document.getElementById('claimDate').value || getTodayString();
       const claimReason = document.getElementById('claimReason').value.trim();
 
-      // 날짜별 그룹화 및 일별 소계 행 생성
       const groups = {};
       ascSorted.forEach((item, index) => {
         item._seq = index + 1;
@@ -1459,7 +1947,6 @@
         `;
       });
 
-      // 첨부 영수증 증빙 페이지 HTML
       const withReceipts = ascSorted.filter(item => Boolean(item.receipt));
       let receiptsPageHTML = '';
       if (withReceipts.length > 0) {
@@ -1577,7 +2064,7 @@
       const ascSorted = getSortedExpenses('asc');
       const totalAmount = ascSorted.reduce((s, x) => s + x.amount, 0);
 
-      let csv = '\uFEFF순번,사용일자,요일,항목구분,사용처및적요,결제금액(원),영수증첨부여부\n';
+      let csv = '\uFEFF순번,이용일,요일,항목구분,사용처및적요,결제금액(원),영수증첨부여부\n';
       ascSorted.forEach((item, idx) => {
         const descSafe = `"${String(item.desc).replace(/"/g, '""')}"`;
         csv += `${idx + 1},${item.date},${getDayOfWeekKorean(item.date)},${item.category},${descSafe},${item.amount},${item.receipt ? '첨부됨' : '미첨부'}\n`;
@@ -1593,7 +2080,7 @@
       URL.revokeObjectURL(url);
     }
 
-    // JSON 백업 및 복원 (모바일 <-> PC 이동용)
+    // JSON 백업 및 복원
     function exportBackupJSON() {
       const payload = {
         exportedAt: new Date().toISOString(),
